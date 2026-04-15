@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Valorant Web Aim Trainer For Vex</title>
+    <style>
+        :root {
+            --val-red: #ff4655;
+            --val-black: #0f1923;
+            --val-white: #ece8e1;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--val-black);
+            color: var(--val-white);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            user-select: none;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 20px;
+            display: flex;
+            gap: 40px;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .stat-box {
+            text-align: center;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            color: #888;
+        }
+
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            cursor: crosshair;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        #menu {
+            position: absolute;
+            background: rgba(15, 25, 35, 0.9);
+            padding: 40px;
+            border: 1px solid var(--val-red);
+            text-align: center;
+            z-index: 20;
+        }
+
+        button {
+            background-color: var(--val-red);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            text-transform: uppercase;
+            transition: transform 0.1s;
+        }
+
+        button:hover {
+            transform: scale(1.05);
+            background-color: #ff5e6a;
+        }
+
+        #crosshair {
+            position: fixed;
+            width: 10px;
+            height: 10px;
+            border: 2px solid #00ff00;
+            pointer-events: none;
+            transform: translate(-50%, -50%);
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui-layer">
+        <div class="stat-box">
+            <div class="stat-label">Score</div>
+            <div id="score" class="stat-value">0</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-label">Time</div>
+            <div id="timer" class="stat-value">30</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-label">Accuracy</div>
+            <div id="accuracy" class="stat-value">100%</div>
+        </div>
+    </div>
+
+    <div id="game-container">
+        <div id="menu">
+            <h1 style="color: var(--val-red); margin-top: 0;">VAL-AIM</h1>
+            <p>Click the red targets as fast as possible.</p>
+            <button onclick="startGame()">Start Training</button>
+        </div>
+        <canvas id="gameCanvas"></canvas>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const timerEl = document.getElementById('timer');
+        const accuracyEl = document.getElementById('accuracy');
+        const menu = document.getElementById('menu');
+
+        let score = 0;
+        let hits = 0;
+        let totalClicks = 0;
+        let timeLeft = 30;
+        let gameActive = false;
+        let target = { x: 0, y: 0, radius: 15 };
+
+        // Set canvas to full window
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        function spawnTarget() {
+            // Margin to keep targets away from the very edge
+            const margin = 100;
+            target.x = Math.random() * (canvas.width - margin * 2) + margin;
+            target.y = Math.random() * (canvas.height - margin * 2) + margin;
+            // Target size similar to head-size at medium range
+            target.radius = 12 + Math.random() * 8; 
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            if (gameActive) {
+                // Draw target (Valorant-style Red)
+                ctx.beginPath();
+                ctx.arc(target.x, target.y, target.radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#ff4655';
+                ctx.fill();
+                
+                // Outer ring for visibility
+                ctx.strokeStyle = 'white';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                ctx.closePath();
+            }
+            
+            requestAnimationFrame(draw);
+        }
+
+        canvas.addEventListener('mousedown', (e) => {
+            if (!gameActive) return;
+
+            totalClicks++;
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+
+            // Calculate distance from click to target center
+            const dist = Math.hypot(mouseX - target.x, mouseY - target.y);
+
+            if (dist <= target.radius) {
+                // Hit!
+                score += 100;
+                hits++;
+                spawnTarget();
+            } else {
+                // Miss
+                score = Math.max(0, score - 25);
+            }
+
+            updateStats();
+        });
+
+        function updateStats() {
+            scoreEl.textContent = score;
+            const acc = totalClicks === 0 ? 100 : Math.round((hits / totalClicks) * 100);
+            accuracyEl.textContent = acc + '%';
+        }
+
+        function startGame() {
+            score = 0;
+            hits = 0;
+            totalClicks = 0;
+            timeLeft = 30;
+            gameActive = true;
+            menu.style.display = 'none';
+            
+            updateStats();
+            spawnTarget();
+
+            const timerInterval = setInterval(() => {
+                timeLeft--;
+                timerEl.textContent = timeLeft;
+
+                if (timeLeft <= 0) {
+                    clearInterval(timerInterval);
+                    endGame();
+                }
+            }, 1000);
+        }
+
+        function endGame() {
+            gameActive = false;
+            menu.style.display = 'block';
+            menu.innerHTML = `
+                <h1 style="color: var(--val-red);">SESSISON ENDED</h1>
+                <p>Final Score: ${score}</p>
+                <p>Accuracy: ${accuracyEl.textContent}</p>
+                <button onclick="startGame()">Try Again</button>
+            `;
+        }
+
+        // Start drawing loop
+        draw();
+    </script>
+</body>
+</html>
